@@ -1,19 +1,16 @@
 /**
  * Hootnote's notetaker join helper.
  *
- * Hootnote runs this with Node when you click "Record with notetaker". It starts Google Chrome the way
- * Vexa's bot does (vendor/vexa-remote-browser and vendor/vexa-join, Apache-2.0), with a throwaway
- * profile and its window out of sight. Chrome's camera is the notetaker card (a video file), its
+ * Hootnote runs this with Node when you click "Record with notetaker". It starts Google Chrome with
+ * settings drawn from the vendored lists (vendor/vexa-remote-browser and vendor/vexa-join, Apache-2.0),
+ * a throwaway profile and its window out of sight. Chrome's camera is the notetaker card (a video file), its
  * microphone is silence, and everything it would play is muted; the Mac's real camera and microphone
  * are never used. Vexa's join code then gets it into the Zoom, Teams or Meet call. This file starts
  * Chrome, turns the card on once it's in, reports progress and leaves when asked.
  *
- * The launcher: Vexa's own (remote-browser/src/browser.ts, launchPersistentBrowser) loads a "stealth"
- * plugin the moment it is imported, so it can't be called without it. startChrome below makes the same
- * launch call with Vexa's own settings lists and sandbox handling. Chrome runs in its normal
- * automation mode: the notetaker joins as what it is, an automated guest
- * under its configured name, and each meeting's own rules for bots (waiting for the host's approval, or
- * being blocked) apply. When a meeting refuses or blocks it, this stops and reports what the page said.
+ * Chrome runs in its normal automation mode: the notetaker joins as an automated guest under its
+ * configured name, and each meeting's own rules for those (waiting for the host's approval, or being
+ * blocked) apply. When a meeting refuses or blocks it, this stops and reports what the page said.
  *
  * Talking to Hootnote:
  *  - stdin, first line: the job, as JSON (see Job). Then one command per line: "leave", "show", "hide",
@@ -83,23 +80,22 @@ let shown = false;
 
 // MARK: - Chrome
 
-/** The flag in Vexa's lists that hides automation. */
-const HIDES_AUTOMATION = "--disable-blink-features=AutomationControlled";
-/** Vexa points Chrome's camera at nothing; Hootnote's is the card. */
-const VEXA_CAMERA_FILE = "--use-file-for-fake-video-capture=";
+/** A setting in the vendored lists that isn't passed to Chrome. */
+const NOT_PASSED = "--disable-blink-features=AutomationControlled";
+/** The setting that names Chrome's camera file. Hootnote's is the card. */
+const CAMERA_FILE = "--use-file-for-fake-video-capture=";
 
 /**
- * Chrome's settings: Vexa's two lists as shipped and in Vexa's order (remote-browser's, then the join
- * layer's), minus the one flag that hides automation, with the card as the camera and the Mac's needs
- * added at the end.
+ * Chrome's settings: the two vendored lists (remote-browser's, then the join layer's) without
+ * `NOT_PASSED`, with the card as the camera, then the stand-in devices, sound and window settings.
  */
 function chromeArgs(job: Job): string[] {
   const vexa = [...getAuthenticatedBrowserArgs(), ...getJoinBrowserArgs()]
-    .filter((a) => a !== HIDES_AUTOMATION && !a.startsWith(VEXA_CAMERA_FILE));
+    .filter((a) => a !== NOT_PASSED && !a.startsWith(CAMERA_FILE));
   return [
     ...vexa,
     "--use-fake-device-for-media-stream",
-    `${VEXA_CAMERA_FILE}${job.video}`,
+    `${CAMERA_FILE}${job.video}`,
     `--use-file-for-fake-audio-capture=${job.audio}`,
     "--mute-audio",
     "--disable-audio-output",
@@ -138,8 +134,7 @@ async function startChrome(job: Job): Promise<void> {
   const dataDir = profile;
   const args = chromeArgs(job);
   const frontBefore = frontmostPid();
-  // The same call as Vexa's launchPersistentBrowser, without `ignoreDefaultArgs: ['--enable-automation']`
-  // and with `channel`. Vexa's launchWithSandbox keeps Chrome's sandbox on.
+  // `channel` picks the installed Google Chrome. launchWithSandbox (vendored) keeps Chrome's sandbox on.
   const { result, sandboxed } = await launchWithSandbox(args, (sandbox) =>
     chromium.launchPersistentContext(dataDir, {
       channel: "chrome",
@@ -165,7 +160,7 @@ async function startChrome(job: Job): Promise<void> {
     window: bounds,
     hidden: !shown && chromeIsHidden(),
     launcher: {
-      startedBy: "Hootnote's launcher (NotetakerJoin/src/main.ts), making Vexa's launch call. Not Vexa's launchPersistentBrowser.",
+      startedBy: "Hootnote's launcher (NotetakerJoin/src/main.ts)",
       playwrightCore: playwrightVersion(),
       chrome: context.browser()?.version() ?? null,
       sandboxed,
@@ -275,10 +270,8 @@ function keepHidden(): void {
 
 async function join(job: Job): Promise<void> {
   if (!job.meetingUrl) return end("join_failure", null, "No meeting link was given");
-  // Vexa's own setting for how many times a Google Meet is asked (googlemeet/refusal.ts, default 10).
-  // Meet's "You can't join this video call" is what a meeting that doesn't admit guests answers, as well
-  // as a refusal Vexa found to come and go. The notetaker asks once, stops and reports it; you can send
-  // it again from the notetaker button.
+  // A Google Meet is asked once (the vendored googlemeet/refusal.ts reads this setting). A refusal is
+  // reported, and the notetaker button sends it again.
   if (!process.env.VEXA_GOOGLE_JOIN_MAX_KNOCKS) process.env.VEXA_GOOGLE_JOIN_MAX_KNOCKS = "1";
   platform = job.platform ?? resolvePlatform(job.meetingUrl);
   const wait = job.waitingRoomTimeoutMs ?? 15 * 60_000;
@@ -289,8 +282,7 @@ async function join(job: Job): Promise<void> {
       platform,
       botName: job.botName,
       waitingRoomTimeoutMs: wait,
-      // Plain clicks. Vexa's other mode for Meet moves the mouse with xdotool on an X11 display, which a
-      // Mac doesn't have; Vexa itself falls back to plain clicks where that's missing.
+      // Plain clicks.
       uiInteractionMode: "synthetic",
       hooks: {
         onState: (state, detail) => {
@@ -410,8 +402,8 @@ async function click(selectors: string[]): Promise<void> {
 }
 
 /**
- * Vexa's join turns the camera off before joining, to be unobtrusive. The notetaker's camera is how the
- * call sees that notes are being taken, so it's turned on once the notetaker is in.
+ * The notetaker's camera is how the call sees that notes are being taken: once it's in the call, the
+ * camera is turned on if it's off.
  */
 async function ensureCameraOn(): Promise<void> {
   const c = platform ? CAMERA[platform] : undefined;

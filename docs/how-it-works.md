@@ -84,24 +84,18 @@ view was tried first (December 2026). It reached Teams' lobby and never got into
 host clicked Admit; real Chrome does. The notetaker therefore needs Node.js and Google Chrome on the Mac,
 and says so if either is missing.
 
-- **Starting Chrome.** The helper makes the same launch call as Vexa's bot, with Vexa's own settings
-  lists and sandbox handling (`vendor/vexa-remote-browser`, `vendor/vexa-join`), a throwaway profile for
-  each join, and Chrome's sandbox on. Teams gives a guest's browser profile one visitor identity, and a
-  second visit under the same identity while an earlier one still shows in the lobby can't be admitted.
-- **Not disguised.** Vexa's own launcher adds three things that stop a meeting site from seeing that the
-  browser is automated: a "stealth" plugin, settings that hide Chrome's automation marker, and a script
-  that reports an invented graphics chip. The helper leaves all three out, on every service. The
-  notetaker joins as an automated guest under its own name, so each meeting's rules for those apply:
-  Teams holds a bot it detects in the lobby for the host's approval, and an organization can block them.
-  When it's refused or blocked the notetaker stops, and its button shows what the meeting page said.
-  On Google Meet it asks once: Vexa asks again up to ten times when Meet answers "You can't join this
-  video call", but a meeting that doesn't admit guests gives that same answer, so the notetaker stops at
-  the first. Clicking its button sends it again.
-- **What a Mac needs differently.** Vexa runs on Linux servers. On a Mac the helper uses the installed
-  Chrome; gives Chrome stand-in devices (Vexa's servers have none, and a Mac's Chrome would open the real
-  camera and microphone); mutes Chrome and stops it opening any sound output; hides Chrome; and refuses
-  `msteams:` and `zoommtg:` addresses in the page. Without that last one, Teams' first page asks macOS to
-  open the Teams app, Chrome shows "Open Microsoft Teams?", and the page gets no clicks.
+- **Starting Chrome.** The helper starts the installed Google Chrome with Playwright, with Chrome
+  settings drawn from the vendored lists (`vendor/vexa-remote-browser`, `vendor/vexa-join`), a throwaway
+  profile for each join, and Chrome's sandbox on. Teams gives a guest's browser profile one visitor
+  identity, and a second visit under the same identity while an earlier one still shows in the lobby
+  can't be admitted.
+- **An automated guest.** The notetaker joins as an automated guest under its own name, so each
+  meeting's rules for those apply: Teams holds a bot it detects in the lobby for the host's approval, and
+  an organization can block them. When it's refused or blocked the notetaker stops, and its button shows
+  what the meeting page said. On Google Meet it asks once; clicking its button sends it again.
+- **Staying in the browser.** A script in the page refuses `msteams:` and `zoommtg:` addresses in frames.
+  Without it, Teams' first page asks macOS to open the Teams app, Chrome shows "Open Microsoft Teams?",
+  and the page gets no clicks.
 - **Camera.** Chrome's camera is a file: the card (the notetaker's own mark on white, `Resources/NotetakerAvatar.png`,
   then "Agent C" and "Taking notes for Agency LLC") at 1280 × 720. The Mac's real camera is never opened.
 - **Microphone and sound.** Chrome's microphone is a file of silence, and it's muted in the call. Chrome
@@ -129,15 +123,12 @@ What has been tried (December 2026), all on meetings hosted from this Mac's own 
   itself and through the app's own code.
 - **Zoom: turned away.** The notetaker opened Zoom's web page, typed its name and clicked Join, and Zoom
   answered "Automated bots aren't allowed to join this meeting", offering sign-in for people. It never
-  reached the waiting room. The notetaker stopped and reported those words. Vexa's code names this wall
-  and says Zoom's own route for bots (its Realtime Media Streams service) is the only way past it; Vexa's
-  notes say its disguise helped Zoom admit its bot, and the notetaker has none.
-- **Not yet tried:** Google Meet, a meeting another organization hosts, and a host's refusal. Vexa's own
-  notes say Meet turns away plain scripted clicks, so Meet may refuse the notetaker too.
+  reached the waiting room. The notetaker stopped and reported those words.
+- **Not yet tried:** Google Meet, a meeting another organization hosts, and a host's refusal.
 
 `Hootnote --notetaker-test <folder>` checks what can be checked without a meeting: links, the name, the
 card, the words shown for each way a join can end, and the helper (Chrome starts hidden with its sandbox
-on, its camera is the card, its microphone is silent, the page can see that Chrome is automated, Chrome
+on, its camera is the card, its microphone is silent, Chrome runs in its normal automation mode, Chrome
 neither plays nor records sound, and nothing is left running). Getting into a call is Vexa's code reading
 the real Zoom, Teams and Meet pages, which change without notice, so a try on a meeting you host is the
 real test. `Hootnote --notetaker-probe <link> <folder> [seconds] join` sends the notetaker in the way the

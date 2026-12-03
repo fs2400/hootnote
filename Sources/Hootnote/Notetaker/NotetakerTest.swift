@@ -3,8 +3,8 @@ import AppKit
 /// Hidden diagnostic: `Hootnote --notetaker-test <output folder>`. Checks the notetaker without a meeting:
 /// link parsing and what the join helper is given for each kind of link, the name, the card, the words
 /// shown when a join fails, and the join helper itself. For the helper: Node.js and the helper are found;
-/// Chrome starts hidden with its sandbox on; its camera is the card and its microphone silence; the page
-/// can see that Chrome is automated; Chrome neither plays nor records sound; nothing is left running.
+/// Chrome starts hidden with its sandbox on, in its normal automation mode; its camera is the card and its
+/// microphone silence; Chrome neither plays nor records sound; nothing is left running.
 /// Writes card.jpg and selftest.png to the folder. Exits 1 if anything failed.
 ///
 /// Getting into a call is Vexa's code reading the real Zoom, Teams and Meet pages, which change without
@@ -199,7 +199,7 @@ enum NotetakerTest {
               && args.contains { $0.hasPrefix("--use-file-for-fake-audio-capture=") && $0.hasSuffix("silence.wav") },
               "Chrome's camera is the card file and its microphone the silent file, not the Mac's")
         check(args.contains("--mute-audio") && args.contains("--disable-audio-output"), "Chrome's sound is muted and it's told to open no sound output")
-        check(!args.contains { $0.contains("AutomationControlled") }, "no setting hides that Chrome is automated")
+        check(!args.contains { $0.contains("AutomationControlled") }, "Chrome is started in its normal automation mode")
 
         // While its camera and microphone are open: Chrome must not play or record anything real.
         try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -232,7 +232,7 @@ enum NotetakerTest {
         check(r["visibility"] as? String == "visible", "the page counts as visible while hidden")
         check((r["audioPeak"] as? Double ?? 1) == 0, "the microphone is silent (peak \(r["audioPeak"] ?? "?"))")
         check(!devices.isEmpty && devices.allSatisfy { $0.contains("Fake") || $0.hasSuffix("card.mjpeg") }, "the page is offered only stand-in devices")
-        check(r["webdriver"] as? Bool == true, "the page can see that Chrome is automated")
+        check(r["webdriver"] as? Bool == true, "the page reports an automated browser")
         check(FileManager.default.fileExists(atPath: out.appendingPathComponent("selftest.png").path), "picture of the page saved (selftest.png)")
         check(guest.phase == .idle && guest.lastEnd?.code == "selftest_done", "ends cleanly (\(guest.lastEnd?.code ?? "no end"))")
         try? await Task.sleep(nanoseconds: 500_000_000)

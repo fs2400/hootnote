@@ -145,7 +145,7 @@ Then, in Hootnote, click **Cancel** and **Continue with ChatGPT** again.
 - If your call app releases the microphone when you mute, recording stops after 15 seconds. To wait
   longer, open **Settings** > **Recording**.
 - Recording laws vary. In some places, everyone on a call must agree to be recorded.
-- The notetaker joins as an automated guest and doesn't hide that. The host may need to let it in, Teams
+- The notetaker joins as an automated guest. The host may need to let it in, Teams
   may label it an unverified bot, and an organization can block such guests. When it's kept out, the
   notetaker button shows that it left and what the meeting page said.
 - The notetaker joins Teams meetings (tested on one hosted from this Mac's account). Zoom turned it away
