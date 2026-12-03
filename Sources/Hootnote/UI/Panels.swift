@@ -106,6 +106,8 @@ struct CallPromptView: View {
     @EnvironmentObject var state: AppState
     let app: MeetingApp
     let isSwitch: Bool
+    /// The calendar has this call's meeting link, so Hootnote can join it as a notetaker before recording.
+    var offersNotetaker = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -117,32 +119,105 @@ struct CallPromptView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.ink)
                     Text(isSwitch ? "Stop the current recording and record this call instead?"
-                                  : "Record and transcribe this call? It stays on this Mac. Let others know you're recording.")
+                         : offersNotetaker ? "Record and transcribe this call? With the notetaker, Hootnote joins the call first, where everyone can see it, and recording starts once it's in."
+                         : "Record and transcribe this call? It stays on this Mac. Let others know you're recording.")
                         .font(Theme.caption)
                         .foregroundStyle(Theme.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if !offersNotetaker { buttons.padding(.top, 8) }
+                }
+            }
+            // Three choices need the panel's whole width.
+            if offersNotetaker { buttons }
+        }
+        .padding(14)
+        .frame(width: offersNotetaker ? 410 : 350)
+        .background(Theme.ground)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.rule))
+    }
+}
+
+extension CallPromptView {
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            if offersNotetaker {
+                // No Return-key shortcut here: a stray keypress shouldn't send a guest into a meeting.
+                Button("Record with notetaker") { state.acceptPromptWithNotetaker() }
+                    .buttonStyle(PillButtonStyle(fill: Theme.signal, foreground: Theme.onSignal))
+                    .help("Hootnote joins as “\(state.settings.notetakerName)”. Recording starts once it's in the call.")
+                Button("Record only") { state.acceptPrompt(always: false) }
+                    .buttonStyle(PillButtonStyle(fill: Theme.rule, foreground: Theme.ink))
+                    .help("Record without Hootnote joining the call")
+            } else {
+                Button {
+                    state.acceptPrompt(always: false)
+                } label: {
+                    Label("Record", systemImage: "record.circle.fill")
+                }
+                .buttonStyle(PillButtonStyle(fill: Theme.signal, foreground: Theme.onSignal))
+                .keyboardShortcut(.defaultAction)
+            }
+            Button("Not now") { state.declinePrompt() }
+                .buttonStyle(PillButtonStyle(fill: Theme.rule, foreground: Theme.ink))
+                .keyboardShortcut(.cancelAction)
+            Spacer(minLength: 0)
+            Menu {
+                Button("Always record \(app.name) calls") { state.acceptPrompt(always: true) }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .foregroundStyle(Theme.inkSecondary)
+            .accessibilityLabel("More options")
+        }
+    }
+}
+
+// MARK: - Waiting for the notetaker before recording
+
+/// After "Record with notetaker": where the notetaker is, until it's in the call and recording starts.
+struct NotetakerStartView: View {
+    @EnvironmentObject var state: AppState
+    let app: MeetingApp
+    @ObservedObject var notetaker: NotetakerGuest
+
+    private var failure: String? {
+        switch notetaker.phase {
+        case .left(let why), .needsYou(let why): return why
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle().fill(Theme.ruleStrong).frame(height: 2)
+            HStack(alignment: .top, spacing: 12) {
+                AppIcon(app: app, size: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(failure != nil ? "The notetaker couldn't join"
+                         : notetaker.phase == .waiting ? "The notetaker is waiting to be let in" : "The notetaker is joining the call")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(failure.map { "\($0). Nothing is being recorded yet." }
+                         ?? (notetaker.phase == .waiting
+                             ? "Let “\(state.settings.notetakerName)” in from \(app.name). Recording starts once it's in the call."
+                             : "Recording starts once “\(state.settings.notetakerName)” is in the call."))
+                        .font(Theme.caption)
+                        .foregroundStyle(failure != nil ? Theme.caution : Theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
-                        Button {
-                            state.acceptPrompt(always: false)
-                        } label: {
-                            Label("Record", systemImage: "record.circle.fill")
-                        }
-                        .buttonStyle(PillButtonStyle(fill: Theme.signal, foreground: Theme.onSignal))
-                        .keyboardShortcut(.defaultAction)
-                        Button("Not now") { state.declinePrompt() }
+                        Button(failure != nil ? "Record without it" : "Record now") { state.recordWithoutWaiting() }
+                            .buttonStyle(PillButtonStyle(fill: failure != nil ? Theme.signal : Theme.rule,
+                                                         foreground: failure != nil ? Theme.onSignal : Theme.ink))
+                            .help(failure != nil ? "Record this call without the notetaker" : "Start recording before the notetaker is in the call")
+                        Button(failure != nil ? "Not now" : "Cancel") { state.cancelNotetakerStart() }
                             .buttonStyle(PillButtonStyle(fill: Theme.rule, foreground: Theme.ink))
                             .keyboardShortcut(.cancelAction)
+                            .help("Don't record this call, and take the notetaker out")
                         Spacer(minLength: 0)
-                        Menu {
-                            Button("Always record \(app.name) calls") { state.acceptPrompt(always: true) }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .foregroundStyle(Theme.inkSecondary)
-                        .accessibilityLabel("More options")
                     }
                     .padding(.top, 8)
                 }
@@ -230,9 +305,7 @@ struct RecordingHUDView: View {
                             .font(Theme.caption)
                             .foregroundStyle(Theme.caution)
                     } else {
-                        Text(session.app.name)
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.inkSecondary)
+                        NotetakerStatusLine(notetaker: state.notetaker, fallback: session.app.name)
                     }
                 }
             }
@@ -245,6 +318,9 @@ struct RecordingHUDView: View {
                 Button("Keep") { session.keepRecording = true }
                     .buttonStyle(PillButtonStyle(fill: Theme.caution, foreground: Theme.onCaution))
                     .help("Keep recording")
+            }
+            if session.app.id != MeetingApps.manual.id {
+                NotetakerButton(notetaker: state.notetaker)
             }
             Button {
                 state.stopRecording(.manual(from: "the floating indicator"))
@@ -262,6 +338,113 @@ struct RecordingHUDView: View {
         .overlay(Capsule().strokeBorder(Theme.rule))
         .fixedSize()
     }
+}
+
+// MARK: - Notetaker on the recording indicator
+
+/// The indicator's second line: the notetaker's progress while it's joining or in the call, else the app.
+private struct NotetakerStatusLine: View {
+    @ObservedObject var notetaker: NotetakerGuest
+    let fallback: String
+
+    var body: some View {
+        let status = Self.status(notetaker.phase)
+        Text(status?.text ?? fallback)
+            .font(Theme.caption)
+            .foregroundStyle(status?.color ?? Theme.inkSecondary)
+            .lineLimit(1)
+    }
+
+    static func status(_ phase: NotetakerGuest.Phase) -> (text: String, color: Color)? {
+        switch phase {
+        case .idle: return nil
+        case .joining: return ("Notetaker joining…", Theme.inkSecondary)
+        case .waiting: return ("Waiting to be let in", Theme.inkSecondary)
+        case .inCall: return ("Notetaker in the call", Theme.ready)
+        case .needsYou: return ("Notetaker needs you", Theme.caution)
+        case .left: return ("Notetaker left", Theme.caution)
+        }
+    }
+}
+
+/// Adds Hootnote to the call as a visible notetaker, then shows where it is and lets you remove it.
+private struct NotetakerButton: View {
+    @EnvironmentObject var state: AppState
+    @ObservedObject var notetaker: NotetakerGuest
+
+    var body: some View {
+        Group {
+            switch notetaker.phase {
+            case .idle:
+                Button { state.addNotetaker() } label: { icon("person.crop.circle.badge.plus", Theme.ink) }
+                    .help("Add Hootnote to this call as a notetaker the others can see. It finds the meeting in your calendar and joins by itself.")
+                    .accessibilityLabel("Add Hootnote to the call")
+            case .left(let why):
+                Button { state.addNotetaker() } label: { icon("person.crop.circle.badge.xmark", Theme.caution) }
+                    .help("\(why). Click to add it again.")
+                    .accessibilityLabel("Notetaker left: \(why). Add it again")
+            case .needsYou(let why):
+                Button { notetaker.showWindow() } label: { icon("person.crop.circle.badge.exclamationmark", Theme.caution) }
+                    .help("\(why). Click to show its window and finish joining.")
+                    .accessibilityLabel("Notetaker needs you: \(why). Show its window")
+                    .contextMenu { removeButton }
+            case .joining, .waiting, .inCall:
+                let inCall = notetaker.phase == .inCall
+                // A plain button opening an AppKit menu: SwiftUI's Menu would draw the icon without its colour.
+                Button { popUpMenu() } label: {
+                    icon(inCall ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.clock",
+                         inCall ? Theme.ready : Theme.inkSecondary)
+                }
+                .help(inCall ? "Hootnote is in the call as “\(state.settings.notetakerName)”"
+                      : notetaker.phase == .waiting ? "Waiting for the host to let Hootnote in" : "Hootnote is joining the call")
+                .accessibilityLabel(inCall ? "Notetaker in the call" : "Notetaker joining")
+                .accessibilityHint("Shows options to show its window or remove it from the call")
+            }
+        }
+        .buttonStyle(.borderless)
+        .fixedSize()
+        // One size in every state: the indicator's panel is sized once, when it appears.
+        .frame(width: 24, height: 20)
+    }
+
+    private func icon(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 15))
+            .foregroundStyle(color)
+            .frame(width: 20, height: 18)
+    }
+
+    private var removeButton: some View {
+        Button("Remove from Call") { notetaker.leave() }
+    }
+
+    /// Show or hide its window, or remove it from the call, at the click.
+    private func popUpMenu() {
+        guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
+        let menu = NSMenu()
+        let shown = notetaker.isWindowShown
+        menu.addItem(ActionMenuItem(shown ? "Hide the Notetaker Window" : "Show the Notetaker Window") { [notetaker] in
+            shown ? notetaker.hideWindow() : notetaker.showWindow()
+        })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("Remove from Call") { [notetaker] in notetaker.leave() })
+        menu.popUp(positioning: nil, at: view.convert(event.locationInWindow, from: nil), in: view)
+    }
+}
+
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
+    private let run: @MainActor () -> Void
+
+    init(_ title: String, _ run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func fire() { MainActor.assumeIsolated { run() } }
 }
 
 // MARK: - Small shared views

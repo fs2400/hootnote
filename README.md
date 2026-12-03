@@ -1,11 +1,16 @@
 # Hootnote
 
 Hootnote is a macOS menu bar app that records your calls, transcribes them on your Mac, and writes a
-summary of each meeting with ChatGPT or Claude. No bot joins the meeting.
+summary of each meeting with ChatGPT or Claude. Nothing joins the meeting unless you add Hootnote's
+notetaker, so the other people on the call can see that notes are being taken.
 
 ## Features
 
 - **Call detection** for Zoom, Microsoft Teams, Webex, Slack, FaceTime, and calls in a browser.
+- **A visible notetaker, when you choose.** When a call starts, choose **Record with notetaker** and
+  Hootnote joins the Zoom, Teams or Google Meet call first, as a silent guest everyone can see. It finds the
+  meeting in your calendar, joins behind the scenes, and recording starts once it's in. **Record only**
+  records without it.
 - **Speaker labels.** Name a speaker once, and Hootnote recognizes their voice in later meetings.
 - **In-person meetings and uploads.** Record a room, or transcribe any audio or video file.
 - **Summaries and questions.** Get notes and action items for each meeting, and ask questions about it.
@@ -20,6 +25,8 @@ You need:
 - Xcode Command Line Tools with Swift 6.1 or later.
 - About 2.2 GB of free disk space for the speech models.
 - For summaries and questions, a ChatGPT Plus or Pro account, or a Claude API key.
+- For the notetaker, Google Chrome and Node.js 20 or later (the build uses `npm`). Without them Hootnote
+  builds and records as usual; only the notetaker is unavailable.
 
 ## Build and install
 
@@ -60,6 +67,9 @@ code-signing certificate in your keychain.
 |---|---|
 | Record an in-person meeting | Click **Record in person** on Home or in the menu bar. |
 | Transcribe a file | Click **Upload audio** on Home, or drop the file on Home. |
+| Show the call that notes are being taken | When the call prompt appears, click **Record with notetaker**. During a recording, click the notetaker button on the floating indicator. |
+| Record without anything joining the call | Click **Record only** on the call prompt. |
+| Change who the notetaker works for | Open **Settings** > **Recording** and edit **Takes notes for**. |
 | Rename a speaker | Click the speaker's name in the transcript. |
 | Ask about a meeting | Open the meeting and click the **Ask** tab. |
 | Summarize a meeting later | On the **Summary** tab, click **Write summary**. |
@@ -135,6 +145,22 @@ Then, in Hootnote, click **Cancel** and **Continue with ChatGPT** again.
 - If your call app releases the microphone when you mute, recording stops after 15 seconds. To wait
   longer, open **Settings** > **Recording**.
 - Recording laws vary. In some places, everyone on a call must agree to be recorded.
+- The notetaker joins as an automated guest and doesn't hide that. The host may need to let it in, Teams
+  may label it an unverified bot, and an organization can block such guests. When it's kept out, the
+  notetaker button shows that it left and what the meeting page said.
+- The notetaker joins Teams meetings (tested on one hosted from this Mac's account). Zoom turned it away
+  in testing with "Automated bots aren't allowed to join this meeting", so on Zoom use **Record only**.
+  Google Meet hasn't been tried and may turn it away too.
+- The notetaker runs in a hidden copy of Google Chrome. A second Chrome icon shows in the Dock while it's
+  in a call. If a page needs a person, the notetaker button turns amber; click it to finish in its window.
+- The notetaker finds the meeting in your calendar (**Settings** > **General** > use the calendar). A
+  meeting that isn't on your calendar needs its link pasted once, from the notetaker button. A direct call
+  from a chat has no meeting link, so no notetaker can join it; Hootnote records it as usual.
+- Teams accepts only letters, numbers, spaces and `- ' . _ @` in a guest's name, so the notetaker is
+  called "Agent C - Notetaker for Agency LLC", and other symbols in **Takes notes for** are left out.
+- Google Meet only lets guests without a Google account into meetings that allow them, usually ones a
+  company hosts on Google Workspace. Meetings from personal Google accounts, and companies that turn guests
+  off, keep the notetaker out; the notetaker button then shows that it left and why.
 
 ## Third-party components
 
@@ -143,8 +169,11 @@ Then, in Hootnote, click **Cancel** and **Continue with ChatGPT** again.
 | Speech recognition | [WhisperKit](https://github.com/argmaxinc/WhisperKit) 1.1.1 (OpenAI Whisper Large-v3 Turbo) | MIT |
 | Speaker labels, voice detection, word timing | [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.17.7 (pyannote Community-1, Silero VAD, NVIDIA Parakeet TDT 0.6B v2) | Apache 2.0; Parakeet weights CC-BY-4.0 |
 | Echo cancellation | [SpeexDSP](https://github.com/xiph/speexdsp) 1.2.1, in `Sources/CSpeexDSP` | BSD-3 |
+| Getting the notetaker into a call | [Vexa](https://github.com/Vexa-ai/vexa) join code (commit `6b26f7b`), in `NotetakerJoin/vendor` | Apache 2.0 |
+| Driving Google Chrome for the notetaker | [playwright-core](https://github.com/microsoft/playwright) 1.65.2 | Apache 2.0 |
 
 ## License
 
 Hootnote is released under the [MIT License](LICENSE). The SpeexDSP code in `Sources/CSpeexDSP` keeps its
-own [BSD-3 license](Sources/CSpeexDSP/COPYING).
+own [BSD-3 license](Sources/CSpeexDSP/COPYING), and the Vexa code in `NotetakerJoin/vendor` keeps its
+[Apache 2.0 license](NotetakerJoin/vendor/vexa-join/LICENSE).

@@ -2,9 +2,10 @@
 # Builds Hootnote.app and installs it in /Applications.
 #   scripts/build_app.sh             build + install
 #   scripts/build_app.sh --no-install
-# Icons are drawn by scripts/make_icon.swift; regenerate with:
+# The icons come from the logo artwork, Resources/HootnoteLogo.png. After changing it, regenerate them with:
 #   swift scripts/make_icon.swift /tmp/hootnote-icon && iconutil -c icns /tmp/hootnote-icon/AppIcon.iconset -o Resources/AppIcon.icns
-# then re-embed provenance: .claude/skills/impeccable/scripts/impeccable embed-prompt Resources/MenuBarOwl.png --prompt "Origin: drawn in code by scripts/make_icon.swift"
+#   cp /tmp/hootnote-icon/MenuBarOwl.png Resources/
+# then re-embed provenance: ~/.claude/skills/impeccable/scripts/bin/darwin-arm64/impeccable embed-prompt Resources/MenuBarOwl.png --prompt "Origin: the dark linework of Resources/HootnoteLogo.png, cut out by scripts/make_icon.swift"
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,10 +46,19 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Hootnote" "$APP/Contents/MacOS/Hootnote"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp Resources/AppIcon.icns Resources/MenuBarOwl.png "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/MenuBarOwl.png Resources/HootnoteLogo.png Resources/NotetakerAvatar.png "$APP/Contents/Resources/"
 for bundle in "$BIN"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
+
+# The notetaker's join helper (a Node script and the playwright-core package it runs with). Building it
+# needs npm. Without npm the app is built without it, and the notetaker says so when asked to join;
+# recording doesn't need it.
+if command -v npm >/dev/null; then
+    scripts/build_notetaker_join.sh "$APP/Contents/Resources/NotetakerJoin"
+else
+    echo "npm not found: building without the notetaker's join helper. Install Node.js to include it."
+fi
 
 # A stable signing identity keeps macOS permissions (mic, system audio, accessibility) across rebuilds.
 IDENTITY="${SIGN_IDENTITY:-Whisper Transcription Local Signing}"

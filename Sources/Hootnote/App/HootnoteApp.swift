@@ -58,6 +58,28 @@ enum Entry {
             }
             dispatchMain()
         }
+        if args.count >= 3, args[1] == "--notetaker-test" {
+            // The card is drawn with SwiftUI and the helper's messages arrive on the main run loop: this needs a running app.
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                let ok = await NotetakerTest.run(out: URL(fileURLWithPath: args[2]))
+                exit(ok ? 0 : 1)
+            }
+            app.run()
+        }
+        if args.count >= 4, args[1] == "--notetaker-probe" {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                await NotetakerTest.probe(link: args[2], out: URL(fileURLWithPath: args[3]),
+                                          seconds: args.count > 4 ? TimeInterval(args[4]) ?? 90 : 90,
+                                          join: args.contains("join"),
+                                          name: args.first { $0.hasPrefix("name=") }.map { String($0.dropFirst(5)) } ?? AppSettings.shared.notetakerName)
+                exit(0)
+            }
+            app.run()
+        }
         if args.count >= 3, args[1] == "--snapshot" {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
@@ -136,15 +158,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let state = AppState.shared
-            guard state.isRecording else { return .terminateNow }
-            let alert = NSAlert()
-            alert.messageText = "A call is being recorded"
-            alert.informativeText = "Quitting stops the recording. What's been recorded so far is kept and transcribed next time Hootnote opens."
-            alert.addButton(withTitle: "Stop and Quit")
-            alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
-            state.stopRecording(.quit)
-            return .terminateNow
+            if state.isRecording {
+                let alert = NSAlert()
+                alert.messageText = "A call is being recorded"
+                alert.informativeText = "Quitting stops the recording. What's been recorded so far is kept and transcribed next time Hootnote opens."
+                alert.addButton(withTitle: "Stop and Quit")
+                alert.addButton(withTitle: "Cancel")
+                guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+                state.stopRecording(.quit)
+            }
+            // The notetaker clicks Leave first, so its tile doesn't linger in the call.
+            guard state.notetaker.isRunning else { return .terminateNow }
+            state.notetaker.leave { NSApp.reply(toApplicationShouldTerminate: true) }
+            return .terminateLater
         }
     }
 }

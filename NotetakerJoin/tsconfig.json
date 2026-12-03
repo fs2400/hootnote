@@ -1,0 +1,17 @@
+{
+  "// note": "Vexa's join code is written non-strict CommonJS-style TypeScript; this matches its own tsconfig. esbuild does the build; tsc only checks types.",
+  "compilerOptions": {
+    "target": "ES2021",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "strict": false,
+    "noImplicitAny": false,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": { "playwright": ["node_modules/playwright-core"] }
+  },
+  "include": ["src/**/*.ts", "vendor/vexa-join/src/**/*.ts", "vendor/vexa-remote-browser/src/**/*.ts"]
+}

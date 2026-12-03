@@ -128,6 +128,25 @@ final class AppSettings: ObservableObject {
     @Published var showFloatingIndicator: Bool { didSet { d.set(showFloatingIndicator, forKey: "showFloatingIndicator") } }
     @Published var hideDockIcon: Bool { didSet { d.set(hideDockIcon, forKey: "hideDockIcon") } }
     @Published var hasCompletedOnboarding: Bool { didSet { d.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") } }
+    /// Who the notetaker says it takes notes for, in its name and on its card.
+    @Published var notetakerOrganization: String { didSet { d.set(notetakerOrganization, forKey: "notetakerOrganization") } }
+
+    private var notetakerFor: String { notetakerOrganization.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// What the notetaker is called: the start of its name in the call and the title on its card.
+    static let notetakerTitle = "Agent C"
+
+    /// The notetaker's name in the call, e.g. "Agent C - Notetaker for Agency LLC". Teams only accepts letters,
+    /// numbers, spaces and - ' . _ @ in a guest's name, so nothing else goes in it (no brackets, no commas).
+    var notetakerName: String { Self.notetakerName(for: notetakerOrganization) }
+
+    static func notetakerName(for organization: String) -> String {
+        let allowed = CharacterSet.letters.union(.decimalDigits).union(CharacterSet(charactersIn: " -'._@"))
+        let who = String(organization.unicodeScalars.map { allowed.contains($0) ? Character($0) : " " })
+            .split(separator: " ").joined(separator: " ")
+        return who.isEmpty ? "\(notetakerTitle) - Notetaker" : "\(notetakerTitle) - Notetaker for \(who)"
+    }
+    /// The line under the title on its camera card, e.g. "Taking notes for Agency LLC".
+    var notetakerCardLine: String { notetakerFor.isEmpty ? "Taking notes" : "Taking notes for \(notetakerFor)" }
 
     var exportFolder: URL { URL(fileURLWithPath: (exportFolderPath as NSString).expandingTildeInPath, isDirectory: true) }
 
@@ -155,6 +174,7 @@ final class AppSettings: ObservableObject {
             "showFloatingIndicator": true,
             "hideDockIcon": false,
             "hasCompletedOnboarding": false,
+            "notetakerOrganization": "Agency LLC",
         ])
         userName = d.string(forKey: "userName") ?? "Me"
         detectionEnabled = d.bool(forKey: "detectionEnabled")
@@ -180,6 +200,7 @@ final class AppSettings: ObservableObject {
         showFloatingIndicator = d.bool(forKey: "showFloatingIndicator")
         hideDockIcon = d.bool(forKey: "hideDockIcon")
         hasCompletedOnboarding = d.bool(forKey: "hasCompletedOnboarding")
+        notetakerOrganization = d.string(forKey: "notetakerOrganization") ?? "Agency LLC"
     }
 
     func shouldAutoRecord(appID: String) -> Bool {

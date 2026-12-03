@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -12,6 +13,8 @@ final class AppState: ObservableObject {
     let voiceprints = VoiceprintStore()
     let detector = CallDetector()
     let panels = FloatingPanels()
+    /// Hootnote's visible seat in a call, added from the recording indicator.
+    let notetaker = NotetakerGuest()
     lazy var processor = ProcessingQueue(store: store, voiceprints: voiceprints)
 
     let dictations = DictationStore()
@@ -25,6 +28,9 @@ final class AppState: ObservableObject {
     @Published private(set) var recording: RecordingSession?
     /// A calling app we detected and are asking about.
     @Published private(set) var prompt: MeetingApp?
+    /// The call you chose to record with the notetaker: recording starts once the notetaker is in it.
+    @Published private(set) var awaitingNotetaker: MeetingApp?
+    private var notetakerWatch: AnyCancellable?
     @Published var route: Route = .home
     @Published var lastError: String?
     /// A moment to jump to when a meeting opens (from a search result).
@@ -81,6 +87,11 @@ final class AppState: ObservableObject {
         Notifier.shared.onOpenMeeting = { [weak self] id in self?.show(meeting: id) }
         applyDockIconSetting()
         recoverInterruptedWork()
+        if settings.useCalendar { CalendarHelper.shared.restoreAccessIfForgotten() }
+        log.notice("Calendar: \(self.settings.useCalendar ? "on" : "off", privacy: .public), access \(CalendarHelper.shared.accessNote, privacy: .public)")
+        notetakerWatch = notetaker.$phase.receive(on: DispatchQueue.main).sink { [weak self] phase in
+            MainActor.assumeIsolated { self?.notetakerMoved(to: phase) }
+        }
 
         detector.onTick = { [weak self] state in self?.handle(state) }
         if settings.detectionEnabled { detector.start() }
@@ -215,6 +226,8 @@ final class AppState: ObservableObject {
     private func handle(_ state: CallDetector.State) {
         declined.formIntersection(state.micApps)
         if let p = prompt, !state.micApps.contains(p.id) { dismissPrompt() }
+        // The call ended while the notetaker was still on its way in.
+        if let app = awaitingNotetaker, !state.micApps.contains(app.id) { cancelNotetakerStart(declining: false) }
 
         if let rec = recording {
             guard rec.app.id != MeetingApps.manual.id else { return }
@@ -234,7 +247,7 @@ final class AppState: ObservableObject {
     }
 
     private func startOrPromptIfNeeded(_ state: CallDetector.State) {
-        guard settings.detectionEnabled, recording == nil, prompt == nil else { return }
+        guard settings.detectionEnabled, recording == nil, prompt == nil, awaitingNotetaker == nil else { return }
         let candidates = state.micApps.filter { isEnabled($0) && !declined.contains($0) }
         // Prefer dedicated calling apps over browsers when both hold the mic.
         guard let id = candidates.sorted(by: { (MeetingApps.app(id: $0)?.isBrowser ?? true ? 1 : 0) < (MeetingApps.app(id: $1)?.isBrowser ?? true ? 1 : 0) }).first,
@@ -324,6 +337,9 @@ final class AppState: ObservableObject {
     /// isEventStillOn, plus a short note on why, for the stop reason.
     private func eventCheck(_ rec: RecordingSession, at now: Date) -> (isOn: Bool, note: String) {
         guard settings.useCalendar else { return (false, "event still on: no (calendar off)") }
+        guard CalendarHelper.shared.isAuthorized else {
+            return (false, "event still on: no (calendar access \(CalendarHelper.shared.accessNote))")
+        }
         guard let event = rec.calendarEvent else { return (false, "event still on: no (no calendar event)") }
         guard now < event.end else { return (false, "event still on: no (it ended \(Self.stamp(event.end)))") }
         guard let current = CalendarHelper.shared.currentEvent(at: now) else {
@@ -343,7 +359,10 @@ final class AppState: ObservableObject {
 
     private func showPrompt(_ app: MeetingApp) {
         prompt = app
-        panels.showPrompt(CallPromptView(app: app, isSwitch: recording != nil).environmentObject(self))
+        let isSwitch = recording != nil
+        // With a meeting on the calendar for this call, the prompt offers to send the notetaker in first.
+        let offersNotetaker = !isSwitch && !notetaker.isActive && !notetakerMeetings(for: app).isEmpty
+        panels.showPrompt(CallPromptView(app: app, isSwitch: isSwitch, offersNotetaker: offersNotetaker).environmentObject(self))
         NSSound(named: "Tink")?.play()
         announce("\(app.name) call detected. Record and transcribe this call?")
     }
@@ -457,6 +476,7 @@ final class AppState: ObservableObject {
         recording = nil
         micReleasedAt = nil
         panels.hideHUD()
+        notetaker.leave()
         // Stopping by hand mid-call means "don't ask me again for this call".
         switch cause {
         case .manual, .quit: declined.insert(rec.app.id)
@@ -479,11 +499,156 @@ final class AppState: ObservableObject {
         recording = nil
         micReleasedAt = nil
         panels.hideHUD()
+        notetaker.leave()
         declined.insert(rec.app.id)
         store.update(rec.id) { $0.endedAt = Date(); $0.stopReason = reason }
         log.notice("Recording \(rec.id, privacy: .public) stopped: \(reason, privacy: .public)")
         store.moveToTrash(rec.id)
         if selectedMeetingID == rec.id { route = .home }
+    }
+
+    // MARK: - Notetaker
+
+    /// Which services a call in this app could be: the notetaker only goes to a meeting of the same kind.
+    private func services(for app: MeetingApp) -> [MeetingLink.Service] {
+        switch app.id {
+        case "teams": return [.teams]
+        case "zoom": return [.zoom]
+        default: return app.isBrowser ? [.meet, .teams, .zoom] : []
+        }
+    }
+
+    /// The meetings on your calendar right now that a call in this app could be, the likeliest first.
+    /// Empty for a call with no meeting behind it (a direct call from a chat) or when the calendar is off.
+    func notetakerMeetings(for app: MeetingApp) -> [(title: String, link: MeetingLink)] {
+        guard settings.useCalendar else { return [] }
+        return CalendarHelper.shared.meetingLinks(for: services(for: app))
+    }
+
+    /// The notetaker button on the recording indicator. The meeting comes from your calendar, so Hootnote
+    /// goes straight in; it asks only when two meetings overlap, or when the calendar has no link for this call.
+    func addNotetaker() {
+        guard let rec = recording, !notetaker.isActive else { return }
+        let meetings = notetakerMeetings(for: rec.app)
+        if meetings.isEmpty {
+            askForNotetakerLink()
+        } else {
+            choose(from: meetings) { [weak self] in self?.sendNotetaker(to: $0) }
+        }
+    }
+
+    /// "Record with notetaker" on the call prompt: Hootnote joins first, and recording starts once it's in the call.
+    func acceptPromptWithNotetaker() {
+        guard let app = prompt else { return }
+        let meetings = notetakerMeetings(for: app)
+        guard !meetings.isEmpty, recording == nil else { acceptPrompt(always: false); return }
+        choose(from: meetings) { [weak self] meeting in
+            guard let self, self.prompt?.id == app.id, self.recording == nil else { return }
+            self.dismissPrompt()
+            self.awaitingNotetaker = app
+            self.sendNotetaker(to: meeting)
+            self.showNotetakerStart(app)
+        }
+    }
+
+    /// "Record now" while the notetaker is still on its way in, or "Record without it" when it couldn't join.
+    func recordWithoutWaiting() {
+        guard let app = awaitingNotetaker else { return }
+        awaitingNotetaker = nil
+        panels.hidePrompt()
+        startRecording(app: app)
+    }
+
+    /// Cancels a start that was waiting for the notetaker: nothing is recorded and the notetaker leaves.
+    /// - Parameter declining: you said no, so don't ask again for this call.
+    func cancelNotetakerStart(declining: Bool = true) {
+        guard let app = awaitingNotetaker else { return }
+        awaitingNotetaker = nil
+        panels.hidePrompt()
+        notetaker.leave()
+        if declining { declined.insert(app.id) }
+    }
+
+    private func showNotetakerStart(_ app: MeetingApp) {
+        panels.showPrompt(NotetakerStartView(app: app, notetaker: notetaker).environmentObject(self))
+    }
+
+    /// The notetaker got somewhere. If a recording is waiting on it, start once it's in the call.
+    private func notetakerMoved(to phase: NotetakerGuest.Phase) {
+        guard let app = awaitingNotetaker else { return }
+        switch phase {
+        case .inCall:
+            awaitingNotetaker = nil
+            panels.hidePrompt()
+            startRecording(app: app)
+        case .idle:
+            break
+        case .left, .needsYou:
+            NSSound(named: "Tink")?.play()
+            announce("The notetaker couldn't join. Record without it?")
+            showNotetakerStart(app)
+        case .joining, .waiting:
+            // Shown again so the panel fits its new words.
+            showNotetakerStart(app)
+        }
+    }
+
+    private func sendNotetaker(to meeting: (title: String, link: MeetingLink)) {
+        notetaker.join(meeting.link, name: settings.notetakerName, cardLine: settings.notetakerCardLine, title: meeting.title)
+        announce("Hootnote is joining \(meeting.title) as a notetaker")
+    }
+
+    /// One meeting: that one. Two or more at once (back to back, or double-booked): a menu at the pointer
+    /// to pick from, so Hootnote never walks into the wrong meeting.
+    private func choose(from meetings: [(title: String, link: MeetingLink)],
+                        then send: @escaping @MainActor ((title: String, link: MeetingLink)) -> Void) {
+        guard meetings.count > 1 else {
+            if let only = meetings.first { send(only) }
+            return
+        }
+        let menu = NSMenu()
+        let header = NSMenuItem(title: "Which meeting is this call?", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for meeting in meetings {
+            menu.addItem(ActionMenuItem("\(meeting.title) (\(meeting.link.service.name))") { send(meeting) })
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// Only when the calendar has no link for this call: a place to paste one.
+    private func askForNotetakerLink() {
+        let suggested = NSPasteboard.general.string(forType: .string).flatMap(MeetingLink.first(in:))
+        let callApp = NSWorkspace.shared.frontmostApplication
+
+        let alert = NSAlert()
+        alert.messageText = "Hootnote couldn't find this call's meeting link"
+        alert.informativeText = (settings.useCalendar && CalendarHelper.shared.isAuthorized
+                ? "No meeting on your calendar right now has a link for this call. "
+                : "Hootnote reads the link from your calendar, and it doesn't have calendar access (Settings > General). ")
+            + "Paste the Zoom, Teams or Google Meet link to send the notetaker in as “\(settings.notetakerName)”. "
+            + "A direct call that has no meeting link can't have a notetaker; it's recorded as usual."
+        let field = NSTextField(string: suggested?.url.absoluteString ?? "")
+        field.placeholderString = "Paste the Zoom, Teams or Google Meet link"
+        field.lineBreakMode = .byTruncatingMiddle
+        field.frame = NSRect(x: 0, y: 0, width: 340, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add to Call")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = alert.runModal()
+        defer { if callApp?.bundleIdentifier != Bundle.main.bundleIdentifier { callApp?.activate() } }
+        guard answer == .alertFirstButtonReturn else { return }
+
+        guard let link = MeetingLink.first(in: field.stringValue) else {
+            let problem = NSAlert()
+            problem.messageText = "That isn't a Zoom, Teams or Google Meet link"
+            problem.informativeText = "Copy the link from the meeting invitation, then click the notetaker button again."
+            problem.runModal()
+            return
+        }
+        sendNotetaker(to: (link.service.name + " meeting", link))
     }
 
     /// One line, e.g. "otherCall: zoom took the mic (mic users: …) · mic released … · event still on: no (…)".

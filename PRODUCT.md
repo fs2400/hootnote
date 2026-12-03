@@ -18,12 +18,12 @@ Hootnote is a private, on-device meeting transcriber for macOS. It notices when 
 
 ## Positioning
 
-Nothing joins the meeting. Call audio comes from a passive Core Audio tap and the user's mic is a separate track, so the user is always known and never confused with other speakers. Recording, transcription (OpenAI Whisper Large-v3 Turbo) and speaker separation (pyannote Community-1) run on the Mac. Summaries and Q&A come from ChatGPT (the user's own account, through Sign in with ChatGPT) or Claude (a Claude API key, covered by Max, Ultra, and Team plans' monthly API credits), so no language model runs locally and the laptop stays fast.
+Nothing joins the meeting unless the user adds the notetaker: one click on the call prompt ("Record with notetaker") or the recording indicator sends a silent guest from the Mac ("Agent C - Notetaker for Agency LLC", its video a card saying it's taking notes) so the call can see notes are being taken; from the prompt it joins before recording starts. "Record only" records without it, as do calls with no meeting link. It finds the meeting in the calendar and joins with nothing on screen, through a hidden copy of Google Chrome; it joins as an automated guest and doesn't disguise that, so a host's approval or an organization's block on bots applies. It records nothing and leaves when the recording stops. Call audio comes from a passive Core Audio tap and the user's mic is a separate track, so the user is always known and never confused with other speakers. Recording, transcription (OpenAI Whisper Large-v3 Turbo) and speaker separation (pyannote Community-1) run on the Mac. Summaries and Q&A come from ChatGPT (the user's own account, through Sign in with ChatGPT) or Claude (a Claude API key, covered by Max, Ultra, and Team plans' monthly API credits), so no language model runs locally and the laptop stays fast.
 
 ## Operating Context
 
 - Runs all day from the menu bar; the main window is opened between calls to review, search, rename speakers, and export.
-- A floating prompt appears when a call app takes the microphone; a small recording indicator floats top-right during calls. Both are excluded from screen sharing.
+- A floating prompt appears when a call app takes the microphone, offering to record with the notetaker, record only, or not now; a small recording indicator floats top-right during calls. Both are excluded from screen sharing.
 - Back-to-back calls: a new call can be recorded while the previous one is still being processed.
 - Dictation: a pill above the Dock shows live audio while the fn key is held; the text is pasted into the app the user was in.
 - Exports go to clients and colleagues as Markdown, plain text, SRT, Word (.docx) and PDF, with speaker names and timestamps.
@@ -36,11 +36,13 @@ Nothing joins the meeting. Call audio comes from a passive Core Audio tap and th
 - Dictation history kept as text only; dictation audio is discarded.
 - Hardware: 18 GB unified memory. No local language model: summaries and Ask use ChatGPT (Plus or Pro, through Sign in with ChatGPT) or Claude (API key).
 - Requires Microphone, System Audio Recording, Accessibility (dictation hotkey and paste) and optionally Calendar and Notifications permissions.
+- The notetaker needs Google Chrome and Node.js on the Mac. Proven on a Teams meeting the user hosts (2026-12-03). Zoom turned it away on a meeting the user hosts ("Automated bots aren't allowed to join this meeting", 2026-12-03). Google Meet and meetings hosted by other organizations are untried.
 
 ## Brand Commitments
 
 - Name: Hootnote.
-- App icon: a cartoonish, playful, fun owl.
+- Logo and app icon: a retro cartoon owl, dark brown and cream, on a chartreuse triangle (Resources/HootnoteLogo.png, supplied by the user, 2026-12-03). The app icon puts it on a white tile; the menu-bar glyph is the owl's own linework.
+- The notetaker has its own name and mark: "Agent C", a man in a hat in profile inside a black C, on the same chartreuse triangle (Resources/NotetakerAvatar.png, supplied by the user, 2026-12-03). Its video card shows the mark on white with "Agent C" and who it takes notes for.
 - The owl's playfulness lives in the icon only. The interface itself is strictly professional: modern, sleek, and at the level of leading software products. (Confirmed by the user, 2026-10-15.)
 
 ## Evidence on Hand

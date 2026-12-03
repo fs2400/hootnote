@@ -1,0 +1,19 @@
+{
+  "name": "hootnote-notetaker-join",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Joins Hootnote's notetaker to a Zoom, Teams or Google Meet call in Google Chrome, using Vexa's join code.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node20 --format=cjs --external:playwright-core --alias:playwright=playwright-core --outfile=dist/notetaker-join.js --log-level=warning"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -66,8 +66,25 @@ enum Snapshot {
         }
         shot(env(OnboardingView()), size: CGSize(width: 1000, height: 1100), name: "onboarding", folder: folder)
         shot(env(CallPromptView(app: MeetingApps.app(id: "teams")!, isSwitch: false)), size: nil, name: "prompt", folder: folder)
+        let teams = MeetingApps.app(id: "teams")!
+        shot(env(CallPromptView(app: teams, isSwitch: false, offersNotetaker: true)), size: nil, name: "prompt-notetaker", folder: folder)
+        shot(env(CallPromptView(app: teams, isSwitch: false, offersNotetaker: true)), size: nil, name: "prompt-notetaker-dark", folder: folder, appearance: .darkAqua)
+        // After "Record with notetaker", until the notetaker is in the call.
+        for (name, phase) in [("joining", NotetakerGuest.Phase.joining), ("waiting", .waiting), ("failed", .left("It wasn't let in"))] {
+            state.notetaker.pretend(phase)
+            shot(env(NotetakerStartView(app: teams, notetaker: state.notetaker)), size: nil, name: "notetaker-start-\(name)", folder: folder)
+        }
+        state.notetaker.pretend(.idle)
         let session = RecordingSession(meetingID: UUID(), app: MeetingApps.app(id: "zoom")!)
         shot(env(RecordingHUDView(session: session)), size: nil, name: "hud", folder: folder)
+        // The notetaker's states on the indicator.
+        for (name, phase) in [("joining", NotetakerGuest.Phase.joining), ("waiting", .waiting), ("in-call", .inCall),
+                              ("needs-you", .needsYou("It couldn't finish joining by itself")), ("left", .left("It wasn't let in"))] {
+            state.notetaker.pretend(phase)
+            shot(env(RecordingHUDView(session: session)), size: nil, name: "hud-notetaker-\(name)", folder: folder)
+            shot(env(RecordingHUDView(session: session)), size: nil, name: "hud-notetaker-\(name)-dark", folder: folder, appearance: .darkAqua)
+        }
+        state.notetaker.pretend(.idle)
         // The call app let go of the mic: the usual countdown, then the wait for a reconnect.
         session.endingAt = Date().addingTimeInterval(12)
         shot(env(RecordingHUDView(session: session)), size: nil, name: "hud-ending", folder: folder)

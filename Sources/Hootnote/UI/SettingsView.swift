@@ -88,6 +88,11 @@ private struct RecordingSettings: View {
             Toggle("Show the floating recording indicator", isOn: $settings.showFloatingIndicator)
             Toggle("Use the calendar for meeting titles and attendee names", isOn: $settings.useCalendar)
                 .disabled(!CalendarHelper.shared.isAuthorized)
+            Section("Notetaker") {
+                TextField("Takes notes for", text: $settings.notetakerOrganization)
+                Text("To show a Zoom, Teams or Google Meet call that Hootnote is taking notes, choose Record with notetaker when the call starts, or click \(Image(systemName: "person.crop.circle.badge.plus")) on the recording indicator. Hootnote finds the meeting in your calendar and joins as “\(settings.notetakerName)”, with a card saying “\(settings.notetakerCardLine)” as its video. It has no microphone and records nothing, and it leaves when the recording stops. It never joins unless you click. Meeting apps allow few symbols in a name, so only letters, numbers, spaces and - ' . _ @ are used.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("Apps to watch") {
                 ForEach(MeetingApps.all) { app in
                     HStack {

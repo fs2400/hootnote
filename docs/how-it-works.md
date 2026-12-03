@@ -57,6 +57,94 @@ versions stored it echo-cancelled), the other part is echo-cancelled at the join
 format. A joined meeting records where each part starts, and the echo canceller treats each part on its
 own, since the speaker-to-microphone delay can differ (24 ms and 36 ms on that call).
 
+## The visible notetaker
+
+Recording never needs anything in the call. The notetaker is for showing the others that notes are
+being taken. It joins only when you click: **Record with notetaker** on the call prompt, or its button
+on the recording indicator. Nothing else on screen is needed.
+
+- **Finding the meeting.** Hootnote reads the Zoom, Teams or Meet link from the calendar events going on
+  at that moment (up to 15 minutes before a start and 5 after an end), and only links of the kind the
+  call's app could be in: Teams links for a Teams call, Zoom for Zoom, any of the three for a browser.
+  One match: it joins. Two or more (back-to-back or double-booked meetings): a menu asks which, so it
+  never walks into the wrong meeting. None: the prompt offers plain **Record**, and the indicator's
+  button opens a box to paste a link. A direct call from a chat has no link and can't have a notetaker.
+- **Before recording.** With **Record with notetaker**, the notetaker joins first and a small panel
+  shows where it is ("joining", "waiting to be let in"). Recording starts the moment it's in the call.
+  **Record now** starts sooner; **Cancel** takes the notetaker out and records nothing. If it can't
+  join, the panel says why and offers **Record without it**. If the call ends first, it's cancelled.
+- **Calendar access.** macOS forgets the calendar permission whenever the app is rebuilt with a new
+  signature, and says nothing. Hootnote asks again at launch when that has happened, and each
+  recording's stop reason notes "calendar access not asked" or "denied" when that's why no event matched.
+
+The joining is done by a helper inside the app (`NotetakerJoin/` in the source, `Resources/NotetakerJoin`
+in the app): a Node.js script that starts Google Chrome and gets it into the call with the join code of
+[Vexa](https://github.com/Vexa-ai/vexa), an open-source meeting bot (Apache 2.0). An app's built-in web
+view was tried first (December 2026). It reached Teams' lobby and never got into the meeting after the
+host clicked Admit; real Chrome does. The notetaker therefore needs Node.js and Google Chrome on the Mac,
+and says so if either is missing.
+
+- **Starting Chrome.** The helper makes the same launch call as Vexa's bot, with Vexa's own settings
+  lists and sandbox handling (`vendor/vexa-remote-browser`, `vendor/vexa-join`), a throwaway profile for
+  each join, and Chrome's sandbox on. Teams gives a guest's browser profile one visitor identity, and a
+  second visit under the same identity while an earlier one still shows in the lobby can't be admitted.
+- **Not disguised.** Vexa's own launcher adds three things that stop a meeting site from seeing that the
+  browser is automated: a "stealth" plugin, settings that hide Chrome's automation marker, and a script
+  that reports an invented graphics chip. The helper leaves all three out, on every service. The
+  notetaker joins as an automated guest under its own name, so each meeting's rules for those apply:
+  Teams holds a bot it detects in the lobby for the host's approval, and an organization can block them.
+  When it's refused or blocked the notetaker stops, and its button shows what the meeting page said.
+  On Google Meet it asks once: Vexa asks again up to ten times when Meet answers "You can't join this
+  video call", but a meeting that doesn't admit guests gives that same answer, so the notetaker stops at
+  the first. Clicking its button sends it again.
+- **What a Mac needs differently.** Vexa runs on Linux servers. On a Mac the helper uses the installed
+  Chrome; gives Chrome stand-in devices (Vexa's servers have none, and a Mac's Chrome would open the real
+  camera and microphone); mutes Chrome and stops it opening any sound output; hides Chrome; and refuses
+  `msteams:` and `zoommtg:` addresses in the page. Without that last one, Teams' first page asks macOS to
+  open the Teams app, Chrome shows "Open Microsoft Teams?", and the page gets no clicks. The helper lists
+  every difference each time it starts Chrome (`LAUNCH_DIFFERENCES` in `NotetakerJoin/src/main.ts`).
+- **Camera.** Chrome's camera is a file: the card (the notetaker's own mark on white, `Resources/NotetakerAvatar.png`,
+  then "Agent C" and "Taking notes for Agency LLC") at 1280 × 720. The Mac's real camera is never opened.
+- **Microphone and sound.** Chrome's microphone is a file of silence, and it's muted in the call. Chrome
+  opens no sound output, so Hootnote's recording never hears a second copy of the call, and the
+  notetaker's Chrome never looks like a call to Hootnote's own call detection.
+- **Out of sight.** macOS keeps part of a titled window on a display however far off it's placed, so the
+  helper hides Chrome the way Cmd-H does. Its page keeps running and counts as visible, and a hidden app
+  isn't in a screen share. A second Chrome icon sits in the Dock while the notetaker is in a call.
+- **Joining.** Vexa's code opens the link (an ordinary Zoom link goes to Zoom's web client, a Meet link
+  opens in English), types the name ("Agent C - Notetaker for Agency LLC"), clicks Join, and watches for
+  the waiting room, the call, or a refusal. Teams accepts only letters, numbers, spaces and `- ' . _ @`
+  in a guest's name, so the name is built from those alone. A Zoom personal link (`/my/name`) has no
+  meeting number and can't be joined.
+- **Leaving.** It clicks Leave, so its tile disappears at once, when the recording stops, when you choose
+  **Remove from Call**, or when you quit. If Hootnote stops unexpectedly the helper notices and leaves;
+  if the helper stops, Hootnote closes its Chrome.
+
+When a page needs a person (a "check you're human" step), the button turns amber, and clicking it shows
+the notetaker's Chrome window so you can finish. It hides again once the notetaker is waiting or in the
+call. While that window is on screen it can appear in a screen share.
+
+What has been tried (December 2026), all on meetings hosted from this Mac's own accounts:
+
+- **Teams: works.** The lobby, the host's Admit, the card in the call, Leave, both with the helper run by
+  itself and through the app's own code.
+- **Zoom: turned away.** The notetaker opened Zoom's web page, typed its name and clicked Join, and Zoom
+  answered "Automated bots aren't allowed to join this meeting", offering sign-in for people. It never
+  reached the waiting room. The notetaker stopped and reported those words. Vexa's code names this wall
+  and says Zoom's own route for bots (its Realtime Media Streams service) is the only way past it; Vexa's
+  notes say its disguise helped Zoom admit its bot, and the notetaker has none.
+- **Not yet tried:** Google Meet, a meeting another organization hosts, and a host's refusal. Vexa's own
+  notes say Meet turns away plain scripted clicks, so Meet may refuse the notetaker too.
+
+`Hootnote --notetaker-test <folder>` checks what can be checked without a meeting: links, the name, the
+card, the words shown for each way a join can end, and the helper (Chrome starts hidden with its sandbox
+on, its camera is the card, its microphone is silent, the page can see that Chrome is automated, Chrome
+neither plays nor records sound, and nothing is left running). Getting into a call is Vexa's code reading
+the real Zoom, Teams and Meet pages, which change without notice, so a try on a meeting you host is the
+real test. `Hootnote --notetaker-probe <link> <folder> [seconds] join` sends the notetaker in the way the
+app does, prints where it gets to with pictures of its page, and leaves. It really asks to join, so it
+only goes ahead when given the word `join`.
+
 ## Capture without drivers or feedback
 
 The call audio comes from a Core Audio process tap (macOS 14.4 and later): a passive, read-only copy of
