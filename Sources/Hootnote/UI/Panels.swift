@@ -52,7 +52,7 @@ final class FloatingPanels {
     }
 
     private func make<V: View>(_ view: V) -> FloatingPanel {
-        let hosting = NSHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view.modifier(DragsWindow()))
         let size = hosting.fittingSize
         let panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: size),
                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -80,6 +80,22 @@ final class FloatingPanels {
             let size = panel.frame.size
             panel.setFrameOrigin(NSPoint(x: visible.maxX - size.width - 10, y: top - size.height))
             top -= size.height + 8
+        }
+    }
+}
+
+/// Lets a floating panel be dragged from anywhere that isn't a control. On macOS 27, dragging the
+/// background (isMovableByWindowBackground) stopped moving these panels, so from macOS 15 on
+/// SwiftUI's window drag gesture moves them instead. Buttons keep their clicks.
+private struct DragsWindow: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content
+                .gesture(WindowDragGesture())
+                // The panel never activates the app, so take the drag on the first click.
+                .allowsWindowActivationEvents(true)
+        } else {
+            content
         }
     }
 }
