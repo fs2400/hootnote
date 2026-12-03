@@ -38,6 +38,10 @@ You need:
 
    To build without installing, add `--no-install`. The app is saved to `build/Hootnote.app`.
 
+   If the newest SDK in the Command Line Tools can't build SwiftUI without Xcode, the script uses
+   an older installed SDK. If none works, install Xcode. In a OneDrive, Dropbox or iCloud Drive
+   folder, the build runs in `~/Library/Caches/Hootnote` so syncing doesn't interrupt it.
+
 **Note:** To keep macOS permissions after you rebuild, set `SIGN_IDENTITY` to the name of a
 code-signing certificate in your keychain.
 

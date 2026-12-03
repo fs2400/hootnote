@@ -8,15 +8,45 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
+# Without Xcode, the newest SDK in the Command Line Tools may not build SwiftUI's @State
+# ("plugin for module 'SwiftUIMacros' not found"). Then use the newest installed SDK that does.
+# An SDKROOT you set yourself is used as is.
+pick_sdk() {
+    local probe sdk
+    probe="$(mktemp -d)"
+    printf 'import SwiftUI\nstruct Probe: View {\n    @State private var on = false\n    var body: some View { Color.clear.onAppear { on = true } }\n}\n' > "$probe/probe.swift"
+    if ! xcrun swiftc -typecheck "$probe/probe.swift" >/dev/null 2>&1; then
+        while IFS= read -r sdk; do
+            [ -L "$sdk" ] && continue
+            if SDKROOT="$sdk" xcrun swiftc -typecheck "$probe/probe.swift" >/dev/null 2>&1; then
+                export SDKROOT="$sdk"
+                echo "The default macOS SDK can't build SwiftUI without Xcode; building with $(basename "$sdk")."
+                break
+            fi
+        done < <(ls -d "$(xcode-select -p)"/SDKs/MacOSX[0-9]*.sdk 2>/dev/null | sort -rV)
+        [ -n "${SDKROOT:-}" ] || echo "No installed macOS SDK builds SwiftUI without Xcode. Install Xcode, or set SDKROOT."
+    fi
+    rm -rf "$probe"
+}
+[ -n "${SDKROOT:-}" ] || pick_sdk
+
+# Cloud-synced folders (OneDrive, Dropbox, Google Drive, iCloud Drive) lock files while the build
+# writes them, which breaks SwiftPM's build database ("disk I/O error"). Build outside them.
+case "$PWD" in
+    */Library/CloudStorage/*|*/Library/Mobile\ Documents/*) SCRATCH="$HOME/Library/Caches/Hootnote/.build" ;;
+    *) SCRATCH=".build" ;;
+esac
+
+swift build -c release --scratch-path "$SCRATCH"
+BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)"
 
 APP="build/Hootnote.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/Hootnote "$APP/Contents/MacOS/Hootnote"
+cp "$BIN/Hootnote" "$APP/Contents/MacOS/Hootnote"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns Resources/MenuBarOwl.png "$APP/Contents/Resources/"
-for bundle in .build/release/*.bundle; do
+for bundle in "$BIN"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
 
