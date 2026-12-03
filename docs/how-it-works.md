@@ -101,8 +101,7 @@ and says so if either is missing.
   Chrome; gives Chrome stand-in devices (Vexa's servers have none, and a Mac's Chrome would open the real
   camera and microphone); mutes Chrome and stops it opening any sound output; hides Chrome; and refuses
   `msteams:` and `zoommtg:` addresses in the page. Without that last one, Teams' first page asks macOS to
-  open the Teams app, Chrome shows "Open Microsoft Teams?", and the page gets no clicks. The helper lists
-  every difference each time it starts Chrome (`LAUNCH_DIFFERENCES` in `NotetakerJoin/src/main.ts`).
+  open the Teams app, Chrome shows "Open Microsoft Teams?", and the page gets no clicks.
 - **Camera.** Chrome's camera is a file: the card (the notetaker's own mark on white, `Resources/NotetakerAvatar.png`,
   then "Agent C" and "Taking notes for Agency LLC") at 1280 × 720. The Mac's real camera is never opened.
 - **Microphone and sound.** Chrome's microphone is a file of silence, and it's muted in the call. Chrome

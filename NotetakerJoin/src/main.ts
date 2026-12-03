@@ -10,9 +10,8 @@
  *
  * The launcher: Vexa's own (remote-browser/src/browser.ts, launchPersistentBrowser) loads a "stealth"
  * plugin the moment it is imported, so it can't be called without it. startChrome below makes the same
- * launch call with Vexa's own settings lists and sandbox handling, and differs only as LAUNCH_DIFFERENCES
- * says: three pieces that hide automation are left out, and five things are needed on a Mac. Chrome
- * therefore runs in its normal automation mode: the notetaker joins as what it is, an automated guest
+ * launch call with Vexa's own settings lists and sandbox handling. Chrome runs in its normal
+ * automation mode: the notetaker joins as what it is, an automated guest
  * under its configured name, and each meeting's own rules for bots (waiting for the host's approval, or
  * being blocked) apply. When a meeting refuses or blocks it, this stops and reports what the page said.
  *
@@ -84,28 +83,6 @@ let shown = false;
 
 // MARK: - Chrome
 
-/**
- * Every way this launch differs from Vexa's (capture-bridge.ts launchBrowser → remote-browser
- * launchPersistentBrowser, for a guest bot). Reported in the "started" message.
- */
-const LAUNCH_DIFFERENCES = {
-  leftOut: [
-    "the stealth plugin (playwright-extra + puppeteer-extra-plugin-stealth): hides that Chrome is automated",
-    "--disable-blink-features=AutomationControlled and dropping --enable-automation: hide that Chrome is automated",
-    "the script that reports an invented graphics chip, memory size and chrome.runtime",
-  ],
-  joining: [
-    "Google Meet is asked once. Vexa asks again, up to 10 times, when Meet answers \"You can't join this video call\"; a meeting that doesn't admit guests gives that same answer, so the helper stops at the first and reports it",
-  ],
-  forTheMac: [
-    "the installed Google Chrome (channel 'chrome') in place of Playwright's own Chromium build",
-    "--use-fake-device-for-media-stream with the card and a silent file as camera and microphone: Vexa's list names no stand-in devices because its servers have none, and on a Mac Chrome would open the real ones",
-    "--mute-audio and --disable-audio-output: the call must not play a second time through the Mac's speakers or reach Hootnote's recording, so Chrome opens no sound output at all",
-    "the window is placed off screen and Chrome is hidden: Vexa's runs on a virtual display nobody sees",
-    "frames in the page may not load msteams: or zoommtg: addresses: where the Teams app is installed, Teams' first page asks macOS to open it, Chrome shows its \"Open Microsoft Teams?\" prompt, and the page stops receiving clicks (Vexa's servers have no such app)",
-  ],
-};
-
 /** The flag in Vexa's lists that hides automation. */
 const HIDES_AUTOMATION = "--disable-blink-features=AutomationControlled";
 /** Vexa points Chrome's camera at nothing; Hootnote's is the card. */
@@ -162,7 +139,7 @@ async function startChrome(job: Job): Promise<void> {
   const args = chromeArgs(job);
   const frontBefore = frontmostPid();
   // The same call as Vexa's launchPersistentBrowser, without `ignoreDefaultArgs: ['--enable-automation']`
-  // and with `channel` (see LAUNCH_DIFFERENCES). Vexa's launchWithSandbox keeps Chrome's sandbox on.
+  // and with `channel`. Vexa's launchWithSandbox keeps Chrome's sandbox on.
   const { result, sandboxed } = await launchWithSandbox(args, (sandbox) =>
     chromium.launchPersistentContext(dataDir, {
       channel: "chrome",
@@ -193,7 +170,6 @@ async function startChrome(job: Job): Promise<void> {
       chrome: context.browser()?.version() ?? null,
       sandboxed,
       args,
-      ...LAUNCH_DIFFERENCES,
     },
   });
 }

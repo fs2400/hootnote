@@ -21,8 +21,7 @@ Chrome the way Vexa does.
   (`playwright-extra` with `puppeteer-extra-plugin-stealth`) the moment it is imported, removes Chrome's
   `--enable-automation` setting, and adds a script that reports an invented graphics chip. Those three
   things stop a meeting site from seeing that the browser is automated. Hootnote's notetaker joins as an
-  automated guest, so its launcher makes the same launch call without them. The exact differences are
-  listed in `LAUNCH_DIFFERENCES` in `../../src/main.ts` and sent to Hootnote each time Chrome starts.
+  automated guest, so its launcher makes the same launch call without them.
 - `session-store.ts`, `login.ts`, `navigation.ts`, `validate.ts`, `provision-cli.ts`: saved sign-ins for
   bots that join with an account. Hootnote's notetaker joins as a guest and has no account.
 - The tests.
